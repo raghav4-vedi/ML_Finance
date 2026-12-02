@@ -30,14 +30,25 @@ Go & Grow terms: https://goandgrow.eu/en/terms/
 
 ## Project 5 option quotes
 
-From the repository root, run `python Project_5/prepare_data.py` to recreate
-`Project_5/data/spx_put_two_days.csv`. The script verifies the July–December 2022
-sample archive and extracts two observations of the same SPXW put. It chooses
+See the [project README](SP500_hedge/README.md#run-the-notebook) for data preparation.
+The script verifies the July–December 2022 sample archive and extracts two
+observations of the same SPXW put for the worked example. It chooses
 the strike nearest the August 25 index close among puts expiring September 16
 with a positive bid and a non-crossed quote, then follows the contract on August 26.
 The extract also includes the matching call quotes for put–call parity and
 the two one-month Treasury yields from the sample manifest. The notebook cites
 the published Yahoo Finance series used for the two ES closing observations.
-The generated file stays local. HistoricalData.net applies its redistribution
+The August 25 calibration and later backtest use European, PM-settled quotes
+and Treasury yields interpolated from the sample manifest.
+
+The backtest uses the August 25–31 pilot and the October 3–December 8 evaluation
+window. Futures observations come from the `ES=F` column of the published
+closing-price table. The September and December contract labels are assigned
+from the 2022 roll schedule. Both windows stay within a single contract month.
+The option observations are end-of-day quotes with approximate timing relative
+to the futures marks. [ES closes](https://www.scribd.com/document/825780557/SP500-ESF)
+· [Roll schedule](https://assets.ctfassets.net/8c2uto3zas3h/1QMXOGWfwsIGgLX31AWdNs/3b6d4aa8dbfce18b33e61b261488a096/Nadex_2022_Rollover_Schedule.pdf)
+
+The generated files stay local. HistoricalData.net applies its redistribution
 restrictions to free samples. [Dataset and field definitions](https://historicaldata.net/options.html)
 and [data license, sections 1 and 3](https://historicaldata.net/terms.html).
