@@ -1,0 +1,241 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=25mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+\hypersetup{pdftitle={Hedging S\&P 500 Index Puts with Futures}}
+\clubpenalty=10000
+\widowpenalty=10000
+\displaywidowpenalty=10000
+
+\title{Hedging S\&P 500 Index Puts with Futures}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{Question and data}
+
+Heston fits can produce similar pricing errors with different parameter values. A trader needs to know whether those differences change the hedge. This study measures the change first in fractional futures contracts, then in whole contracts, and finally in dollars. The study starts with one overnight hedge and then uses later trades to compare Black-76, Heston and different Heston fits. \cite{cui,alexander}
+
+The options are SPXW contracts from the July to December 2022 HistoricalData.net sample. They settle in cash at expiry using the afternoon index close. For one short put, the cash owed at expiry is \(100\max(K-S_T,0)\), where \(K\) is the strike and \(S_T\) is the settlement value. A quote midpoint is the average of the bid and ask. The bid is the price used to open a short put in the cost-adjusted example, and the ask is the price used to buy it back. The code keeps quotes with a positive bid and an ask at or above the bid. SPXW prices are in index points, with a multiplier of \$100 per point. An E-mini S\&P 500 futures contract, abbreviated ES, has a multiplier of \$50 per point and a minimum price increment of 0.25 points. \cite{options,cboe,cme}
+
+The option model needs a forward price for each expiry. Let \(C\) and \(P\) be the call and put midpoints at the same strike \(K\) and expiry. Let \(T\) be the time to expiry in years and \(r\) the annual discount rate. Put-call parity gives
+\begin{equation}
+    F = K + e^{rT}(C-P).
+    \label{eq:parity}
+\end{equation}
+The code counts calendar days to expiry and divides by 365. It uses the one-month Treasury par yield for the worked example because the put has 22 days to expiry. For calibration, it interpolates the available Treasury par yields in the archive manifest to each expiry and uses the nearest yield outside the available maturities. These yields serve as approximations to the option discount rates. \cite{methodology,treasury}
+
+\(F\) is the forward inferred from option quotes. \(G_t\) denotes the ES futures mark on day \(t\). For hedge sizing, a one-point change in the option forward is treated as a one-point change in ES. The two can move by different amounts, which shows up in the P\&L breakdown. The futures data are published daily ES=F closes. September and December 2022 contract labels are assigned using the roll schedule, with each study window inside a single contract month. The option records for this period give a trading date. They provide only approximate timing relative to the futures marks. \cite{pilotprices,futures,roll}
+
+\section{One-day hedge}
+
+August 25, 2022 was a documented date in the options sample with a published futures close. August 26 was the next trading day. The put expired on September 16 and had a strike of 4,200, the closest eligible strike to the index close on August 25 for that expiry. Holding the same put and futures contract over the two sessions makes the signs, contract multipliers and P\&L easy to check by hand.
+
+Black-76 prices a European put from the forward \(F\), strike \(K\), maturity \(T\), rate \(r\) and annualised volatility \(\sigma\). Here \(\Phi\) is the standard normal cumulative distribution function. The price and its forward delta are \cite{black}
+\begin{align}
+    d_1 &= \frac{\log(F/K) + \tfrac12 \sigma^2 T}{\sigma\sqrt{T}},
+    & d_2 &= d_1 - \sigma\sqrt{T}, \\
+    P_{\mathrm{B76}} &= e^{-rT}\big[K\Phi(-d_2)-F\Phi(-d_1)\big],
+    & \Delta_{\mathrm{B76}} &= -e^{-rT}\Phi(-d_1).
+    \label{eq:black}
+\end{align}
+The code solves for the implied volatility that makes the model price equal the day-0 put midpoint. It uses Brent's method with a volatility bracket of 0.0001 to 5. It checks the analytic delta against a central difference from moving the forward by \(\pm 0.01\) points.
+
+The formula gives the delta of a long put. For \(q\) short puts, the dollar delta per point of forward movement is \(D_{\mathrm{opt}}=-qM_P\Delta\), where \(M_P=100\) is the put multiplier. With \(M_F=50\) for ES, the target number of short futures contracts is
+\begin{equation}
+    n^\star = \frac{-q M_P\Delta}{M_F},
+    \qquad n = \operatorname{round}(n^\star).
+    \label{eq:round}
+\end{equation}
+The day-0 long-put delta was about \(-0.496\). A one-point fall implied an initial loss of roughly \$49.60 on one short put. One short ES contract gains \$50 for a one-point futures fall. The target was 0.992 ES contracts, so the hedge sold one.
+
+For put midpoints \(P_0\) and \(P_1\), and futures marks \(G_0\) and \(G_1\), the gross dollar P\&L is
+\begin{equation}
+    \mathrm{P\&L}_{\mathrm{mid}}
+    = qM_P(P_0-P_1) + nM_F(G_0-G_1).
+    \label{eq:pnl}
+\end{equation}
+The put midpoint rose from 78.55 to 169.95 points, giving a loss of \$9,140. The ES mark fell from 4,201.00 to 4,059.50 points. The short future gained \$7,075 and covered 77.4\% of the put loss, leaving a \$2,065 loss at the marks. Crossing the option spread at entry and exit increased the loss to \$2,105, before futures execution charges and financing.
+
+The notebook moves the forward to its day-1 value, then updates implied volatility, then time to expiry and the rate. Curvature is the part of the first move beyond the initial delta estimate. Write \(\Delta F=F_1-F_0\) and \(\Delta G=G_1-G_0\). The basis term is \(D_{\mathrm{opt}}(\Delta F-\Delta G)\), and rounding contributes \(-(n-n^\star)M_F\Delta G\). The five terms add up to Equation~\eqref{eq:pnl}.
+
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+Component & P\&L (USD) \\
+\midrule
+Curvature beyond initial delta & \(-1{,}989.14\) \\
+Implied volatility change & \(-287.00\) \\
+Time and rate change & \(138.78\) \\
+Forward versus ES move & \(15.19\) \\
+Whole-contract rounding & \(57.17\) \\
+\midrule
+Total & \(-2{,}065.00\) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Curvature accounts for most of the loss. As the index fell through the strike, the put became more sensitive to another drop. The futures hedge was still held at the size set on August 25. This breakdown follows the stated order of repricing, so changing the order can shift amounts among the components.
+
+\section{Calibration and backtest}
+
+Heston uses a variance process that moves with the index. Under the pricing measure and deterministic carry, the forward \(F_t\) and instantaneous variance \(v_t\) follow
+\begin{align}
+    dF_t &= F_t\sqrt{v_t}\,dW^F_t, \\
+    dv_t &= \kappa(\theta-v_t)\,dt+\xi\sqrt{v_t}\,dW^v_t,
+    & d\langle W^F,W^v\rangle_t &= \rho\,dt .
+    \label{eq:heston}
+\end{align}
+The five fitted quantities are the starting variance \(v_0\), the speed of mean reversion \(\kappa\), the long-run variance \(\theta\), the volatility-of-variance coefficient \(\xi\), and the correlation \(\rho\) between forward and variance shocks. \cite{heston,cui}
+
+For pricing, let \(\varphi(z)=\mathbb E[\exp(iz\log(S_T/F))]\) be the characteristic function of the terminal log price relative to the initial forward, where \(S_T\) is the terminal index value. The code uses
+\begin{align}
+    \beta &= \kappa-\rho\xi iz,
+    & d &= \sqrt{\beta^2+\xi^2(z^2+iz)},
+    & g &= \frac{\beta-d}{\beta+d}, \\
+    A &= \frac{\kappa\theta}{\xi^2}
+    \left[(\beta-d)T-2\log\!\left(\frac{1-ge^{-dT}}{1-g}\right)\right], \\
+    B &= \frac{\beta-d}{\xi^2}\frac{1-e^{-dT}}{1-ge^{-dT}},
+    & \varphi(z) &= \exp(A+Bv_0).
+\end{align}
+With Lewis's Fourier formula, the same integral serves both option types. Let \(L=F\) for a call and \(L=K\) for a put. The option value is \cite{lewis}
+\begin{equation}
+    V = e^{-rT}\left[
+    L-\frac{\sqrt{FK}}{\pi}\int_0^\infty
+    \frac{\operatorname{Re}\!\left(e^{iu\log(F/K)}\varphi(u-i/2)\right)}
+         {u^2+1/4}\,du\right].
+\end{equation}
+The integral uses 224 Gauss-Legendre nodes from 0 to 400. A 320-node grid through 650 checks numerical stability. The notebook also reproduces a published Heston call price of 16.070154917 and checks the Black-76 limit with equal initial and long-run variance and a small \(\xi\). \cite{lewisref}
+
+The minimum-variance hedge minimizes the local variance of the price change left after a forward hedge. If \(V_F\) is the option's sensitivity to the forward and \(V_v\) its sensitivity to the variance, the diffusion terms of \(dV\) from Itô's lemma are \(V_F F\sqrt v\,dW^F+V_v\xi\sqrt v\,dW^v\). Dividing the covariance of \(dV\) and \(dF\) by the variance of \(dF\) gives \cite{alexander}
+\begin{equation}
+    \Delta_{\mathrm{MV}}= V_F + \frac{\rho\xi}{F}V_v.
+    \label{eq:mvdelta}
+\end{equation}
+Both derivatives are calculated by central differences. The forward bump is 0.5 points and the variance bump is 0.0001. Halving the bumps checks the result. Equation~\eqref{eq:round} converts the delta to an ES hedge. The Black-76 comparison uses the same forward and solves for implied volatility from the target put midpoint available at entry.
+
+The August 25 slice uses the target expiry and the available expiries nearest 45, 90 and 180 days, from the eligible range of 14 to 220 days. The four selected expiries span 22 to 159 days. The strike grid is spaced by 25 points within 8\% of the index close, with the target strike included. A regular grid keeps dense groups of nearby strikes from dominating the fit.
+
+Every fifth strike, starting with the third within each expiry, is held out. The 4,200 put and its matching call are also held out. Keeping both legs together prevents the target midpoint from entering the forward estimate through parity. For each expiry, the forward is the median parity estimate from the five nearest calibration strikes with both a call and a put quote. The fit uses one option per strike, a put at or below the forward and a call above it. The target put stays in validation. This gives 86 calibration prices and 21 validation prices.
+
+For option \(j\), the positive number \(s_j\) is the full bid-ask spread floored at 0.25 index points. If \(m_j\) is its midpoint and \(V_j\) its model price, the fit minimizes
+\begin{equation}
+    \sum_{j\in\mathrm{calibration}}
+    \left(\frac{V_j-m_j}{s_j}\right)^2.
+    \label{eq:fit}
+\end{equation}
+Scaling by spread gives tighter quotes more weight. The floor limits the influence of tiny spreads. The bounded least-squares solver uses three starts and allows up to 300 function evaluations per start. The baseline uses the converged run with the smallest calibration error. On August 25, all three starts converged to nearly the same objective value.
+
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+Parameter & Lower bound & Upper bound & August 25 fit \\
+\midrule
+\(v_0\) & 0.0025 & 0.25 & 0.0360 \\
+\(\kappa\) & 0.05 & 15.00 & 3.8151 \\
+\(\theta\) & 0.0025 & 0.50 & 0.0800 \\
+\(\xi\) & 0.01 & 3.00 & 0.9422 \\
+\(\rho\) & \(-0.99\) & 0.99 & \(-0.7205\) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+On August 25, the notebook tests 20 refits. Each calibration midpoint is perturbed independently by a uniform draw between minus and plus half its spread, with random seed 42. The forwards, rates and original validation prices are fixed across the experiment. A converged run qualifies for comparison when its validation mean absolute error is within 0.25 spread units above the baseline.
+
+The pilot consists of four overnight trades from August 25 through August 31. It checks trade matching and cash flows before the later block. The first pilot trade reproduces the worked example's option and futures P\&L at the marks. The evaluation uses 47 trades entered from October 3 through December 7, with the last exit on December 8. Each observation is a separate overnight trade. The same put and the same dated futures contract are used at entry and exit.
+
+On an entry day, the rule first picks the expiry closest to 22 calendar days from the eligible range of 20 to 45 days. This keeps maturities close to the pilot example. It then selects the put whose strike is closest to the index. The code uses the earlier expiry or lower strike to break ties. The selected put is looked up on the next trading day only after entry selection. A missing exit or a futures roll would lead to a recorded skip. All 47 later trades matched and both hedge calculations completed.
+
+Heston is fitted to entry-day quotes using the procedure above, with the target put held out. The two models use the same option position, forward, futures marks and cost assumptions. Each short put is sold at its entry bid and bought back at its exit ask. The assumed futures charge is one tick of slippage plus \$5 in fees per round trip, or \$17.50 per contract. Let \(B_0\) be the entry bid and \(A_1\) the exit ask. With \(c=\$17.50\), the net P\&L used for scoring is
+\begin{equation}
+    \mathrm{P\&L}_{\mathrm{net}}
+    = qM_P(B_0-A_1)+nM_F(G_0-G_1)-|n|c.
+    \label{eq:net}
+\end{equation}
+The cost convention covers the option spread and the assumed futures charge. The actual futures fees, intraday fills and financing are outside the scope of these marks.
+
+Mean downside loss averages the negative part of net P\&L across all trades. For \(N\) trades, its value per short put is
+\begin{equation}
+    \frac{1}{Nq}\sum_{i=1}^{N}\max\!\left(0,-\mathrm{P\&L}_{\mathrm{net},i}\right).
+    \label{eq:loss}
+\end{equation}
+A profitable trade contributes zero.
+
+The position-size check uses the same 47 dates for one, five and ten puts. At each size, the code scales the unrounded hedge first and rounds once for the whole position. It then applies Equations~\eqref{eq:net} and~\eqref{eq:loss}. Dividing by the number of puts makes losses comparable across sizes. This assumes linear per-contract costs and fills at the same quotes for up to ten puts.
+
+The model comparison uses one Heston fit per day. To measure calibration sensitivity, the notebook starts from each day's baseline Heston parameters and refits 20 times with small changes to the calibration midpoints. It uses the same bid-ask perturbation rule and the same validation tolerance as on August 25. The generator is seeded once for all dates. The forwards, discount rates and held-out quotes stay fixed for each day's refits. An alternative fit must converge and pass the denser integration grid and smaller hedge-bump checks.
+
+The position here is ten short puts. A date counts as a change if at least one qualifying refit gives a different whole-contract hedge from that day's baseline. Let \(n_b\) and \(n_a\) be the baseline and alternative ES hedge sizes. They hedge the same puts over the same interval, so the option cash flows cancel when comparing P\&L. From Equation~\eqref{eq:net}, the change in dollars for the ten-put position is
+\begin{equation}
+    \Delta\mathrm{P\&L}_{\mathrm{net}}
+    = (n_a-n_b)M_F(G_0-G_1)-\bigl(|n_a|-|n_b|\bigr)c .
+\end{equation}
+The comparison uses next-day prices to measure the outcome. The quotes used in the fits and the checks that qualify each scenario come from the entry day.
+
+\section{Results}
+
+On August 25, the validation check reports mean absolute price error in index points and in spread units, plus the share of model prices inside bid and ask. The baseline averaged 1.72 points of error, or 2.65 spread units. Only 3 of 21 validation prices fell inside their spreads. The target put was priced 1.65 points above its midpoint.
+
+All 20 August 25 refits met the validation rule. The Heston target ranged from 1.1379 to 1.1393 ES across the baseline and the 20 quote scenarios. Black-76 gave 0.9921. Every target rounded to one short ES contract for one short put.
+
+For one short put, the median gap between the unrounded hedges was 0.093 ES contracts and the largest gap was 0.121. The models chose identical whole-contract hedges on all 47 trades. Each had a mean net P\&L of \(-\$116.54\) and a mean downside loss of \$345.69 per trade. On an average evaluation date, 20.8\% of held-out Heston prices were inside their bid-ask spreads.
+
+\begin{center}
+\begin{tabular}{rcrrr}
+\toprule
+Short puts & Different hedges & Black-76 loss & Heston loss & Difference \\
+\midrule
+1 & \(0/47\) (0.0\%) & 345.69 & 345.69 & 0.00 \\
+5 & \(1/47\) (2.1\%) & 345.69 & 345.69 & 0.00 \\
+10 & \(35/47\) (74.5\%) & 318.75 & 349.68 & \(+30.93\) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Losses are in dollars per put. The difference is Heston minus Black-76. The larger sizes were tested on the same dates after seeing the one-put result.
+
+All 940 refits qualified. Seven changed the order, all on October 3, so the hedge changed on 1 of 47 dates. Across dates, the median of the largest unrounded shift away from the baseline was 0.0056 ES contracts. The largest shift was 0.0178.
+
+On October 3, the baseline target was 10.5011 contracts. The seven refits that changed the order gave targets from 10.4972 to 10.4997. This moved the trade from 11 short contracts to 10. ES rose 113 points during the holding period. Selling one fewer contract saved \$5,650 on the futures move and \$17.50 in assumed costs, improving net P\&L by \$5,667.50 for the ten-put position.
+
+The results apply to these quote perturbations and to near-the-money puts held overnight over the 2022 evaluation dates. Heston fitted relatively few held-out quotes within their spreads. More dates and timestamped quotes would help show how these findings carry over to other periods.
+
+\clearpage
+
+\begin{thebibliography}{99}
+\bibitem{cui}
+Yiran Cui, Sebastian del Ba\~no Rollin and Guido Germano. Full and fast calibration of the Heston stochastic volatility model, 2017. \href{https://arxiv.org/abs/1511.08718}{Paper}.
+\bibitem{alexander}
+Carol Alexander and Andreas Kaeck. Does model fit matter for hedging? Evidence from FTSE 100 options. Journal of Futures Markets, 32(7), 609 to 638, 2012. \href{https://doi.org/10.1002/fut.20537}{Article}.
+\bibitem{options}
+HistoricalData.net. Historical US options data and July to December 2022 sample. \href{https://historicaldata.net/options.html}{Dataset}.
+\bibitem{cboe}
+Cboe. SPX options fact sheet and contract specifications. \href{https://cdn.cboe.com/resources/spx/spx-fact-sheet.pdf}{Fact sheet}.
+\bibitem{cme}
+CME Group. E-mini S\&P 500 futures, Rulebook Chapter 358. \href{https://www.cmegroup.com/content/dam/cmegroup/rulebook/CME/IV/350/358/358.pdf}{Rulebook}.
+\bibitem{methodology}
+HistoricalData.net. Stock and options data methodology. \href{https://historicaldata.net/methodology.html\#options-methodology}{Options methodology}.
+\bibitem{treasury}
+U.S. Department of the Treasury. Daily Treasury par yield curve rates. \href{https://home.treasury.gov/policy-issues/financing-the-government/interest-rate-statistics}{Interest rate statistics}.
+\bibitem{pilotprices}
+Cursos documentation. Published August 2022 Yahoo Finance ES closes. \href{https://migueljimenezg.github.io/cursos/Machine\%20Learning/Deep\%20Learning/LSTM/LSTM.html\#descargar-datos-desde-yahoo-finance}{Daily prices}.
+\bibitem{futures}
+SP500-ESF. Published Yahoo Finance ES closing-price table. \href{https://www.scribd.com/document/825780557/SP500-ESF}{Daily prices}.
+\bibitem{roll}
+Nadex. 2022 futures rollover schedule. \href{https://assets.ctfassets.net/8c2uto3zas3h/1QMXOGWfwsIGgLX31AWdNs/3b6d4aa8dbfce18b33e61b261488a096/Nadex_2022_Rollover_Schedule.pdf}{Schedule}.
+\bibitem{black}
+Fischer Black. The pricing of commodity contracts. Journal of Financial Economics, 3(1 and 2), 167 to 179, 1976. \href{https://doi.org/10.1016/0304-405X(76)90024-6}{Article}.
+\bibitem{heston}
+Steven L. Heston. A closed-form solution for options with stochastic volatility with applications to bond and currency options. Review of Financial Studies, 6(2), 327 to 343, 1993. \href{https://doi.org/10.1093/rfs/6.2.327}{Article}.
+\bibitem{lewis}
+Alan L. Lewis. A simple option formula for general jump-diffusion and other exponential L\'evy processes, 2001. \href{https://www.maths.univ-evry.fr/pages_perso/crepey/Finance/ExpLevy.pdf}{Paper}.
+\bibitem{lewisref}
+QuantLib Heston test suite. Alan Lewis reference prices. \href{https://codebrowser.dev/quantlib/quantlib/test-suite/hestonmodel.cpp.html\#1238}{Test case}.
+\end{thebibliography}
+\end{document}

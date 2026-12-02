@@ -1,3 +1,0 @@
-quote_date,contract,expiration,strike,bid,ask,underlying_close,iv,iv_flag,delta,call_bid,call_ask,treasury_1m_rate
-2022-08-25,SPXW220916P04200000,2022-09-16,4200.0,78.4,78.7,4199.12,0.18782,0,-0.495726,75.5,75.9,0.0242
-2022-08-26,SPXW220916P04200000,2022-09-16,4200.0,169.7,170.2,4057.66,0.197398,0,-0.7607,25.9,26.3,0.0239
